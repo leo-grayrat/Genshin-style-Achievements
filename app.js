@@ -291,7 +291,7 @@
   async function init() {
     try {
       const assets=await loadAssets();
-      const font=new FontFace('Achievement',`url(${assets.font})`);
+      const font=new FontFace('Achievement',`url(${assets.font})${assets.fallbackFont?`, url(${assets.fallbackFont})`:''}`);
       function loadImage(target,src) {return new Promise((resolve,reject)=>{target.onload=resolve;target.onerror=()=>reject(new Error('素材加载失败'));target.src=src;});}
       const imageReady=Promise.all([
         loadImage(image,assets.background),loadImage(frameImage,assets.frame),
