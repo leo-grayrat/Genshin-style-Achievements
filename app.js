@@ -49,12 +49,21 @@
     try{return await new Promise((resolve,reject)=>{
       const transaction=db.transaction('icons',mode==='get'?'readonly':'readwrite');
       const store=transaction.objectStore('icons');
-      const request=mode==='get'?store.getAll():store.put(record);
+      const request=mode==='get'?store.getAll():mode==='delete'?store.delete(record):store.put(record);
       transaction.oncomplete=()=>resolve(request.result);transaction.onerror=()=>reject(transaction.error);
       transaction.onabort=()=>reject(transaction.error||new Error('素材保存中断'));
     });}finally{db.close();}
   }
+  const customRecords=new Map();
+  let managingIcon=false;
+  function syncCustomManagement(){
+    const record=customRecords.get(state.icon);
+    $('customManagement').hidden=!record;
+    $('renameIcon').disabled=$('deleteIcon').disabled=managingIcon;
+    $('customIcon').disabled=managingIcon||!ready;
+  }
   function addCustomCard(record,icon){
+    customRecords.set(record.id,record);
     icons[record.id]=icon;
     const button=document.createElement('button');button.type='button';button.dataset.icon=record.id;
     button.setAttribute('aria-pressed','false');
@@ -160,6 +169,7 @@
     ctx.fillStyle=style.color;ctx.fillText(text,style.x,style.y);
     $('warning').textContent=text && (style.y+size>960 || style.x<1100 || ctx.measureText(text).width>width+1)
       ? '标题超出区域，请调整字号或位置' : '';
+    syncCustomManagement();
     updatePreview();
   }
   function updatePreview() {
@@ -216,6 +226,11 @@
       const c=document.createElement('canvas');c.width=Math.max(1,Math.round(source.naturalWidth*fit));c.height=Math.max(1,Math.round(source.naturalHeight*fit));
       c.getContext('2d').drawImage(source,0,0,c.width,c.height);
       const data=c.toDataURL('image/png');
+      const existing=[...customRecords.values()].find(record=>record.data===data);
+      if(existing){
+        state.icon=existing.id;$('icon').value=existing.id;save();render();
+        $('uploadStatus').textContent='已选择相同的现有图标';return existing.id;
+      }
       const record={id:'custom-'+crypto.randomUUID(),name:file.name.replace(/\.[^.]+$/,'').slice(0,32)||'自定义',data};
       await iconStorage('put',record);
       const icon=new Image();icon.src=data;await icon.decode();addCustomCard(record,icon);
@@ -224,9 +239,44 @@
     }finally{URL.revokeObjectURL(url);}
   }
   $('customIcon').addEventListener('change',async()=>{
+    if(!ready||managingIcon)return;
+    managingIcon=true;syncCustomManagement();
     try{await importCustomIcon($('customIcon').files[0]);}catch(error){$('uploadStatus').textContent='导入失败：'+error.message;}
-    finally{$('customIcon').value='';}
+    finally{$('customIcon').value='';managingIcon=false;syncCustomManagement();}
   });
+  async function manageCustomIcon(mode){
+    const record=customRecords.get(state.icon);
+    if(!record||managingIcon)return;
+    let name;
+    if(mode==='rename'){
+      const entered=window.prompt('输入图标名称',record.name);
+      if(entered===null)return;
+      name=entered.trim().slice(0,32);
+      if(!name){$('uploadStatus').textContent='图标名称不能为空';return;}
+      if(name===record.name)return;
+    }else if(!window.confirm('删除自定义图标「'+record.name+'」？'))return;
+    managingIcon=true;syncCustomManagement();
+    try{
+      const button=[...$('iconMenu').querySelectorAll('[data-icon]')].find(el=>el.dataset.icon===record.id);
+      if(mode==='rename'){
+        const updated={...record,name};
+        await iconStorage('put',updated);
+        customRecords.set(record.id,updated);
+        button.querySelector('span').textContent=name;
+        button.querySelector('img').alt=name;
+        $('uploadStatus').textContent='图标已重命名';
+      }else{
+        await iconStorage('delete',record.id);
+        customRecords.delete(record.id);delete icons[record.id];button.remove();
+        if(state.icon===record.id){state.icon='original';$('icon').value='original';save();}
+        $('uploadStatus').textContent='图标已删除';
+      }
+      render();
+    }catch(error){$('uploadStatus').textContent='操作失败：'+error.message;}
+    finally{managingIcon=false;syncCustomManagement();}
+  }
+  $('renameIcon').addEventListener('click',()=>manageCustomIcon('rename'));
+  $('deleteIcon').addEventListener('click',()=>manageCustomIcon('delete'));
   $('emoji').value=state.emoji;
   function applyEmoji(inserted='') {
     const value=$('emoji').value;
