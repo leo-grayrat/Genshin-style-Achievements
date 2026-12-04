@@ -38,9 +38,13 @@ jobs:
         working-directory: project
         run: |
           pip install "fonttools[woff]==4.60.1"
-          python prepare_site.py
-          test ! -e _site/assets.js
-          test ! -e _site/assets/hk4e_zh-cn.ttf
+          python prepare_site.py --font-only
+          python -S prepare_site.py --assemble
+          test -f _site/assets.js
+          test -f _site/assets/hk4e_zh-cn.ttf
+          cmp index.html _site/index.html
+          cmp style.css _site/style.css
+          cmp assets.js _site/assets.js
       - working-directory: harness
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - working-directory: harness
