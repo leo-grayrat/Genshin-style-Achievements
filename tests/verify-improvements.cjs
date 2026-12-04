@@ -58,6 +58,17 @@ async function verify(browserType, url) {
     if(feature==='assets'&&url.startsWith('http')){
       assert.ok(!requests.some(u=>/\/assets\.js(?:\?|$)/.test(u)));
       assert.ok(requests.some(u=>/hk4e_zh-cn\.woff2$/.test(u)));
+      assert.ok(!requests.some(u=>/hk4e_zh-cn\.ttf$/.test(u)));
+      // Simulate rollback or an unavailable compressed font. The original font
+      // must still load, without using the old bundle for normal online startup.
+      await page.route('**/hk4e_zh-cn.woff2',route=>route.abort());
+      const fallbackRequests=[];
+      page.on('request',req=>fallbackRequests.push(req.url()));
+      await page.reload();
+      await page.waitForFunction(()=>['true','error'].includes(document.documentElement.dataset.ready));
+      assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
+      assert.ok(fallbackRequests.some(u=>/hk4e_zh-cn\.ttf$/.test(u)));
+      await page.unroute('**/hk4e_zh-cn.woff2');
     }
     if(feature==='preview'){
       await page.waitForFunction(()=>window.achievementStudio.getDragFile());
