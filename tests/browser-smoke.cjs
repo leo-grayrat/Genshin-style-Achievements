@@ -20,7 +20,7 @@ const server = http.createServer(async (req, res) => {
 async function verify(browserType, url) {
   const browser = await browserType.launch();
   try {
-    const page = await browser.newPage({ acceptDownloads: true });
+    const page = await browser.newPage({ acceptDownloads: true, offline: url.startsWith('file:') });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
