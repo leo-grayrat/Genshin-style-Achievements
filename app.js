@@ -223,7 +223,9 @@
       $('uploadStatus').textContent='已保存在此浏览器';return record.id;
     }finally{URL.revokeObjectURL(url);}
   }
+  $('customIcon').disabled=true;
   $('customIcon').addEventListener('change',async()=>{
+    if(!ready){$('customIcon').value='';return;}
     try{await importCustomIcon($('customIcon').files[0]);}catch(error){$('uploadStatus').textContent='导入失败：'+error.message;}
     finally{$('customIcon').value='';}
   });
@@ -267,15 +269,34 @@
     } catch(error) {$('warning').textContent='导出失败：'+error.message;} finally {button.disabled=false;}
   });
   sync();
+  async function loadAssets(){
+    if(window.ACHIEVEMENT_ASSETS)return window.ACHIEVEMENT_ASSETS;
+    if(location.protocol==='file:'){
+      await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='assets.js';
+        script.onload=resolve;
+        script.onerror=()=>reject(new Error('缺少 assets.js，请保持项目文件完整'));
+        document.head.append(script);
+      });
+      if(!window.ACHIEVEMENT_ASSETS)throw new Error('素材包不完整');
+      return window.ACHIEVEMENT_ASSETS;
+    }
+    return {
+      background:'assets/background.png',
+      frame:'assets/frame.png',
+      font:'assets/hk4e_zh-cn.ttf',
+      icons:Object.fromEntries(Object.keys(presets).map(key=>[key,'assets/icon-'+key+'.png']))
+    };
+  }
   async function init() {
     try {
-      const assets=window.ACHIEVEMENT_ASSETS;
-      if(!assets) throw new Error('缺少 assets.js，请保持项目文件完整');
-      const font=new FontFace('Achievement',`url(${assets.font})`);
+      const assets=await loadAssets();
+      const font=new FontFace('Achievement',`url(${assets.font})${assets.fallbackFont?`, url(${assets.fallbackFont})`:''}`);
       function loadImage(target,src) {return new Promise((resolve,reject)=>{target.onload=resolve;target.onerror=()=>reject(new Error('素材加载失败'));target.src=src;});}
       const imageReady=Promise.all([
         loadImage(image,assets.background),loadImage(frameImage,assets.frame),
-        ...Object.entries(icons).map(([key,target])=>loadImage(target,assets.icons[key]))
+        ...Object.keys(presets).map(key=>loadImage(icons[key],assets.icons[key]))
       ]);
       document.documentElement.dataset.loading='assets';
       const [loadedFont]=await Promise.all([font.load(),imageReady]);document.fonts.add(loadedFont);await document.fonts.ready;
@@ -295,7 +316,7 @@
         toggleOnDblclick:true,zoomRatio:0.15,
         maxZoomRatio:8,minZoomRatio:0.05
       });
-      ready=true;render();$('loading').hidden=true;$('download').disabled=false;$('openPreview').disabled=false;
+      ready=true;render();$('customIcon').disabled=false;$('loading').hidden=true;$('download').disabled=false;$('openPreview').disabled=false;
       document.documentElement.dataset.ready='true';
       // A small browser-test surface; no network or upload API.
       window.achievementStudio={render,getState:()=>clone(state),canvas,outputCanvas,getViewer:()=>viewer,importCustomIcon,getDragFile:()=>dragFile};

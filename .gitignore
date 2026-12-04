@@ -10,3 +10,7 @@ preview-mobile.png
 icon-preview.png
 prepare_assets.py
 assets/ai-icons-review.png
+
+_site/
+
+_font/
