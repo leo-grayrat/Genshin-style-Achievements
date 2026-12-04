@@ -41,14 +41,20 @@ def assemble(font):
     shutil.copytree(ROOT / "vendor", SITE / "vendor")
     shutil.copytree(ROOT / "assets", SITE / "assets")
     shutil.copyfile(font, SITE / "assets" / font.name)
-    app = SITE / "app.js"
-    text = app.read_text(encoding="utf-8")
+    app = SITE / "app-online.js"
+    text = (ROOT / "app.js").read_text(encoding="utf-8")
     old = "font:'assets/hk4e_zh-cn.ttf',"
     if text.count(old) != 1:
         raise RuntimeError("Font reference not found")
     app.write_text(text.replace(old,
         "font:'assets/hk4e_zh-cn.woff2',fallbackFont:'assets/hk4e_zh-cn.ttf',"),
         encoding="utf-8")
+    html = SITE / "index.html"
+    entry = "load('app.js',null,()=>"
+    source_html = html.read_text(encoding="utf-8")
+    if source_html.count(entry) != 1:
+        raise RuntimeError("Online entry not found")
+    html.write_text(source_html.replace(entry, "load('app-online.js',null,()=>"), encoding="utf-8")
 
 
 def main():
