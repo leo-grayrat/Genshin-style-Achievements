@@ -27,6 +27,11 @@ jobs:
         with:
           ref: ${{ matrix.ref }}
           path: project
+      - uses: actions/checkout@v4
+        if: matrix.feature == 'assets'
+        with:
+          ref: d086d464dca7337b13b3c3b6a3001d47d09a655b
+          path: previous
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,7 +47,8 @@ jobs:
           python -S prepare_site.py --assemble
           test -f _site/assets.js
           test -f _site/assets/hk4e_zh-cn.ttf
-          cmp index.html _site/index.html
+          cmp app.js _site/app.js
+          test -f _site/app-online.js
           cmp style.css _site/style.css
           cmp assets.js _site/assets.js
       - working-directory: harness
@@ -53,5 +59,6 @@ jobs:
         env:
           FEATURE: ${{ matrix.feature }}
           PROJECT_ROOT: ${{ github.workspace }}/project${{ matrix.feature == 'assets' && '/_site' || '' }}
+          PREVIOUS_ROOT: ${{ github.workspace }}/previous
           OFFLINE_ROOT: ${{ github.workspace }}/project
         run: node tests/verify-improvements.cjs
