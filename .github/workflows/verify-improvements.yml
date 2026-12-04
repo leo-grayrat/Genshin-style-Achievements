@@ -1,0 +1,53 @@
+name: Verify independent improvement branches
+
+on:
+  push:
+    branches: ['verify/achievement-improvements']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {feature: font, ref: fix/unify-interface-font}
+          - {feature: icons, ref: feat/custom-icon-management}
+          - {feature: assets, ref: perf/web-assets}
+          - {feature: preview, ref: perf/preview-encoding}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: project
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        if: matrix.feature == 'assets'
+        with:
+          python-version: '3.12'
+      - if: matrix.feature == 'assets'
+        working-directory: project
+        run: |
+          pip install "fonttools[woff]==4.60.1"
+          python prepare_site.py
+          test ! -e _site/assets.js
+          test ! -e _site/assets/hk4e_zh-cn.ttf
+      - working-directory: harness
+        run: npm install --no-save --no-package-lock playwright@1.56.1
+      - working-directory: harness
+        run: npx playwright install --with-deps chromium firefox
+      - working-directory: harness
+        env:
+          FEATURE: ${{ matrix.feature }}
+          PROJECT_ROOT: ${{ github.workspace }}/project${{ matrix.feature == 'assets' && '/_site' || '' }}
+          OFFLINE_ROOT: ${{ github.workspace }}/project
+        run: node tests/verify-improvements.cjs
