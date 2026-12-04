@@ -18,7 +18,9 @@
 
 下载项目后，用浏览器打开 [index.html](index.html)，即可离线使用，无需安装依赖或启动服务器。
 
-也可在仓库的 **Settings → Pages** 中启用 GitHub Pages，发布为在线工具。
+在线版直接加载独立素材；GitHub Pages 自动部署时会将完整字体压缩为 WOFF2，并省略离线素材包。下载仓库后直接打开 HTML 仍使用原有内嵌素材包，无需服务器。
+
+修改素材后运行 `python optimize_assets.py` 更新离线包。若需在本地构建与 Pages 相同的在线版本，安装 `fonttools[woff]` 后运行 `python prepare_site.py`，产物位于 `_site/`。
 
 自定义素材不会上传服务器。下次使用同一浏览器、同一网址可恢复；清除网站数据、无痕模式或浏览器清理存储可能导致素材丢失，请保留原文件。
 
