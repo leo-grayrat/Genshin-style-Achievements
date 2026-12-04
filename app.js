@@ -35,7 +35,7 @@
   const ctx = canvas.getContext('2d');
   const outputCanvas = document.createElement('canvas');
   const previewImage = $('previewImage');
-  let viewer,dragFile=null,dragURL='',encodeVersion=0,suppressPreviewClick=false;
+  let viewer,dragFile=null,dragURL='',previewURL='',encodeVersion=0,suppressPreviewClick=false;
   function filename(){return effectiveTitle().trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,80)+'.png';}
   function openIconDB(){return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(new Error('本地存储连接超时')),5000);
@@ -125,7 +125,7 @@
     try {localStorage.setItem(KEY,JSON.stringify(state));} catch {canSave=false;}
     if(!canSave) $('saveStatus').textContent='当前浏览器不允许本地保存；仍可编辑和导出。';
   }
-  function schedule() {cancelAnimationFrame(frame);frame=requestAnimationFrame(render);}
+  function schedule() {++encodeVersion;dragFile=null;cancelAnimationFrame(frame);frame=requestAnimationFrame(render);}
   function effectiveTitle() {return state.title.trim()?state.title:defaults.title;}
   function setFont(size) {ctx.font=`${size}px Achievement`;ctx.textBaseline='top';ctx.textAlign='left';}
   function render() {
@@ -160,29 +160,36 @@
     ctx.fillStyle=style.color;ctx.fillText(text,style.x,style.y);
     $('warning').textContent=text && (style.y+size>960 || style.x<1100 || ctx.measureText(text).width>width+1)
       ? '标题超出区域，请调整字号或位置' : '';
-    updatePreview();
+    return updatePreview();
   }
-  function updatePreview() {
+  function pngBlob(source){return new Promise(resolve=>source.toBlob(resolve,'image/png'));}
+  async function updatePreview() {
+    const version=++encodeVersion;
+    dragFile=null;
     const scale=Number($('scale').value);
-    outputCanvas.width=Math.round(canvas.width*scale);outputCanvas.height=Math.round(canvas.height*scale);
+    const width=Math.round(canvas.width*scale),height=Math.round(canvas.height*scale);
+    const name=filename();
+    outputCanvas.width=width;outputCanvas.height=height;
     const output=outputCanvas.getContext('2d');output.imageSmoothingQuality='high';
-    output.drawImage(canvas,0,0,outputCanvas.width,outputCanvas.height);
-    const previewSource=$('hdPreview').checked?canvas:outputCanvas;
-    previewImage.src=previewSource.toDataURL('image/png');
-    previewImage.width=previewSource.width;previewImage.height=previewSource.height;
-    previewImage.alt=`${effectiveTitle()} · ${previewSource.width} × ${previewSource.height}`;
-    $('previewSize').textContent=`${outputCanvas.width} × ${outputCanvas.height} px`;
-    if(viewer) viewer.update();
-    prepareDragFile();
-  }
-  function prepareDragFile(){
-    const version=++encodeVersion;dragFile=null;
-    outputCanvas.toBlob(blob=>{
-      if(version!==encodeVersion || !blob)return;
-      dragFile=new File([blob],filename(),{type:'image/png'});
-      const old=dragURL;dragURL=URL.createObjectURL(dragFile);
-      if(old)setTimeout(()=>URL.revokeObjectURL(old),60000);
-    },'image/png');
+    output.drawImage(canvas,0,0,width,height);
+    const separateHD=$('hdPreview').checked&&scale!==1;
+    const outputPromise=pngBlob(outputCanvas);
+    const previewPromise=separateHD?pngBlob(canvas):outputPromise;
+    const [blob,previewBlob]=await Promise.all([outputPromise,previewPromise]);
+    if(version!==encodeVersion)return blob;
+    if(!blob||!previewBlob){$('warning').textContent='PNG 编码失败';return null;}
+    const oldURLs=new Set([dragURL,previewURL].filter(Boolean));
+    dragFile=new File([blob],name,{type:'image/png'});
+    dragURL=URL.createObjectURL(dragFile);
+    previewURL=separateHD?URL.createObjectURL(previewBlob):dragURL;
+    previewImage.width=separateHD?canvas.width:width;
+    previewImage.height=separateHD?canvas.height:height;
+    previewImage.alt=effectiveTitle()+' · '+previewImage.width+' × '+previewImage.height;
+    previewImage.src=previewURL;
+    $('previewSize').textContent=width+' × '+height+' px';
+    if(viewer)viewer.update();
+    for(const url of oldURLs)setTimeout(()=>URL.revokeObjectURL(url),60000);
+    return blob;
   }
   previewImage.addEventListener('dragstart',event=>{
     if(!dragFile || !event.dataTransfer){event.preventDefault();return;}
@@ -258,11 +265,11 @@
     if(!ready) return;
     const button=$('download');button.disabled=true;
     try {
-      render();
-      const blob=await new Promise(resolve=>outputCanvas.toBlob(resolve,'image/png'));
+      const name=filename();
+      const blob=await render();
       if(!blob) throw new Error('PNG 编码失败');
       const url=URL.createObjectURL(blob),link=document.createElement('a');
-      link.href=url;link.download=filename();
+      link.href=url;link.download=name;
       document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
     } catch(error) {$('warning').textContent='导出失败：'+error.message;} finally {button.disabled=false;}
   });
@@ -295,7 +302,7 @@
         toggleOnDblclick:true,zoomRatio:0.15,
         maxZoomRatio:8,minZoomRatio:0.05
       });
-      ready=true;render();$('loading').hidden=true;$('download').disabled=false;$('openPreview').disabled=false;
+      ready=true;await render();$('loading').hidden=true;$('download').disabled=false;$('openPreview').disabled=false;
       document.documentElement.dataset.ready='true';
       // A small browser-test surface; no network or upload API.
       window.achievementStudio={render,getState:()=>clone(state),canvas,outputCanvas,getViewer:()=>viewer,importCustomIcon,getDragFile:()=>dragFile};
