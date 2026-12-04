@@ -69,6 +69,20 @@ async function verify(browserType, url) {
       assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
       assert.ok(fallbackRequests.some(u=>/hk4e_zh-cn\.ttf$/.test(u)));
       await page.unroute('**/hk4e_zh-cn.woff2');
+      // Cached new HTML, rolled-back old script and missing online entry.
+      await page.route('**/app-online.js',route=>route.fulfill({status:404,body:'Not found'}));
+      await page.route('**/app.js',async route=>route.fulfill({
+        contentType:'text/javascript',
+        body:await fs.readFile(path.join(process.env.PREVIOUS_ROOT,'app.js'))
+      }));
+      await page.reload();
+      await page.waitForFunction(()=>['true','error'].includes(document.documentElement.dataset.ready));
+      assert.equal(await page.locator('html').getAttribute('data-ready'),'true');
+      assert.equal(await page.evaluate(()=>!!window.ACHIEVEMENT_ASSETS),true);
+      await page.unroute('**/app-online.js');
+      await page.unroute('**/app.js');
+      await page.reload();
+      await page.waitForFunction(()=>document.documentElement.dataset.ready==='true');
     }
     if(feature==='preview'){
       await page.waitForFunction(()=>window.achievementStudio.getDragFile());
