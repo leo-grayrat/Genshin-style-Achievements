@@ -270,6 +270,7 @@
   });
   sync();
   async function loadAssets(){
+    if(window.ACHIEVEMENT_ASSETS)return window.ACHIEVEMENT_ASSETS;
     if(location.protocol==='file:'){
       await new Promise((resolve,reject)=>{
         const script=document.createElement('script');
