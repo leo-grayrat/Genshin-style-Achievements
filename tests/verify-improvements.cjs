@@ -21,16 +21,24 @@ const server = http.createServer(async (req, res) => {
 async function verify(browserType, url) {
   const browser = await browserType.launch();
   try {
-    const page = await browser.newPage({ acceptDownloads: true });
+    const page = await browser.newPage({ acceptDownloads: true, offline: url.startsWith('file:') });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const requests=[];
     page.on('request',req=>requests.push(req.url()));
     await page.addInitScript(()=>{
       window.pngCalls={blob:0,data:0};
+      window.failHD=false;
+      window.importDisabledAtAssetLoad=null;
+      const append=document.head ? document.head.append : Element.prototype.append;
+      Element.prototype.append=function(...nodes){
+        if(nodes.some(node=>node instanceof HTMLScriptElement && node.src.endsWith('/assets.js')))
+          window.importDisabledAtAssetLoad=document.querySelector('#customIcon')?.disabled;
+        return append.apply(this,nodes);
+      };
       for(const [method,key] of [['toBlob','blob'],['toDataURL','data']]){
         const original=HTMLCanvasElement.prototype[method];
-        HTMLCanvasElement.prototype[method]=function(...args){window.pngCalls[key]++;return original.apply(this,args);};
+        HTMLCanvasElement.prototype[method]=function(...args){window.pngCalls[key]++;if(method==='toBlob' && window.failHD && this.width===1936){queueMicrotask(()=>args[0](null));return;}return original.apply(this,args);};
       }
     });
     await page.goto(url);
@@ -41,6 +49,11 @@ async function verify(browserType, url) {
     if(feature==='font'){
       const fonts=await page.evaluate(()=>['body','.brand','#title','#download','#iconMenu button span','#customIcon'].map(s=>getComputedStyle(document.querySelector(s)).fontFamily));
       for(const font of fonts)assert.match(font,/^["']?Achievement["']?(?:,|$)/);
+    }
+    if(feature==='assets'){
+      assert.equal(await page.locator('#customIcon').isEnabled(),true);
+      if(url.startsWith('file:'))
+        assert.equal(await page.evaluate(()=>window.importDisabledAtAssetLoad),true);
     }
     if(feature==='assets'&&url.startsWith('http')){
       assert.ok(!requests.some(u=>/\/assets\.js(?:\?|$)/.test(u)));
@@ -58,6 +71,14 @@ async function verify(browserType, url) {
       await page.locator('#hdPreview').check();
       await page.waitForFunction(old=>document.querySelector('#previewImage').src!==old,old);
       assert.deepEqual(await page.evaluate(()=>window.pngCalls),{blob:2,data:0});
+      await page.evaluate(()=>{window.failHD=true;});
+      const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download').click()]);
+      const bytes=await fs.readFile(await download.path());
+      assert.equal(bytes.readUInt32BE(16),968);
+      assert.equal(bytes.readUInt32BE(20),280);
+      await page.waitForFunction(()=>document.querySelector('#previewImage').naturalWidth===968);
+      assert.match(await page.locator('#warning').textContent(),/高清预览生成失败/);
+      await page.evaluate(()=>{window.failHD=false;});
       await page.locator('#hdPreview').uncheck();
     }
     if(feature==='icons'&&url.startsWith('http')){
