@@ -177,13 +177,15 @@
     const previewPromise=separateHD?pngBlob(canvas):outputPromise;
     const [blob,previewBlob]=await Promise.all([outputPromise,previewPromise]);
     if(version!==encodeVersion)return blob;
-    if(!blob||!previewBlob){$('warning').textContent='PNG 编码失败';return null;}
+    if(!blob){$('warning').textContent='PNG 编码失败';return null;}
+    const useHD=separateHD&&!!previewBlob;
+    if(separateHD&&!previewBlob)$('warning').textContent=[$('warning').textContent,'高清预览生成失败，已显示导出尺寸'].filter(Boolean).join('；');
     const oldURLs=new Set([dragURL,previewURL].filter(Boolean));
     dragFile=new File([blob],name,{type:'image/png'});
     dragURL=URL.createObjectURL(dragFile);
-    previewURL=separateHD?URL.createObjectURL(previewBlob):dragURL;
-    previewImage.width=separateHD?canvas.width:width;
-    previewImage.height=separateHD?canvas.height:height;
+    previewURL=useHD?URL.createObjectURL(previewBlob):dragURL;
+    previewImage.width=useHD?canvas.width:width;
+    previewImage.height=useHD?canvas.height:height;
     previewImage.alt=effectiveTitle()+' · '+previewImage.width+' × '+previewImage.height;
     previewImage.src=previewURL;
     $('previewSize').textContent=width+' × '+height+' px';
